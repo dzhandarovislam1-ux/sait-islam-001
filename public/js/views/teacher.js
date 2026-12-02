@@ -1,5 +1,17 @@
 // Панель учителя: сводка, проверка работ, ученики, журнал.
-import { h, get, post, patch, state, fmt, fmtLines, toast, fail, modal, confirmBox, count, date, dateTime, ago, shortDate, statusBadge, initials } from "../core.js";
+import { DEMO, h, get, post, patch, state, fmt, fmtLines, toast, fail, modal, confirmBox, count, date, dateTime, ago, shortDate, statusBadge, initials } from "../core.js";
+
+// Журнал в CSV прямо в браузере (в демо нет сервера, который его отдаёт)
+function downloadCsv(book) {
+  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const mark = (c) => (!c ? "" : c.status === "accepted" ? c.grade : c.status === "revision" ? "доработка" : "на проверке");
+  const lines = [["Ученик", "Группа", "Прогресс, %", "Средняя оценка", ...book.tasks.map((t) => t.title)].map(esc).join(";")];
+  for (const r of book.rows) lines.push([r.name, r.groupName || "", r.percent, r.avgGrade ?? "", ...r.cells.map(mark)].map(esc).join(";"));
+  const a = h("a", { href: URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" })), download: "journal.csv" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
 import { createRecorder } from "../recorder.js";
 import { submissionCard } from "./student.js";
 
@@ -255,7 +267,9 @@ export async function journal(params, query) {
     h("div.page-head", h("div", h("h1", "Журнал"), h("p", "Оценки за домашние работы. Нажмите на клетку, чтобы открыть работу."))),
     h("div.row", groupBox, h("span.spacer"),
       h("div.dots", h("span", h("b", "5"), " оценка"), h("span", h("b", { style: "color:var(--warn)" }, "?"), " ждёт проверки"), h("span", h("b", { style: "color:var(--danger)" }, "↺"), " на доработке")),
-      h("a.btn", { href: `/api/teacher/gradebook.csv${group ? `?group=${group}` : ""}`, download: "journal.csv" }, "Скачать для Excel")),
+      DEMO
+        ? h("button.btn", { type: "button", onclick: () => downloadCsv(book) }, "Скачать для Excel")
+        : h("a.btn", { href: `/api/teacher/gradebook.csv${group ? `?group=${group}` : ""}`, download: "journal.csv" }, "Скачать для Excel")),
     book.rows.length
       ? h("div.table-wrap", h("table.gb",
           h("thead", h("tr", h("th", "Ученик"), h("th", "Ср."), book.tasks.map((t) => h("th.rot", { title: t.title }, h("span", t.title))))),

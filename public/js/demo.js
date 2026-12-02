@@ -1,6 +1,8 @@
 // Демо-режим для GitHub Pages: сервера нет, поэтому «API» работает прямо в браузере.
 // Курс берётся из demo-data.json, прогресс ученика хранится в localStorage.
 
+import { TEACHER, AUDIO_ID, demoAudioUrl, createWorld, teacherRoutes } from "./demo-teacher.js";
+
 const KEY = "tajwid-demo-v1";
 const DAY = 864e5;
 let data = null;
@@ -29,10 +31,12 @@ const save = () => {
     localStorage.setItem(KEY, JSON.stringify(db));
   } catch {}
 };
+// Сбрасывает данные ученика, но сохраняет условную школу учителя
 const reset = () => {
-  db = { user: null, progress: {}, subs: [], notes: [], seq: 1 };
+  db = { user: null, student: null, progress: {}, subs: [], notes: [], seq: 1, world: db.world };
   save();
 };
+const isTeacher = () => db.user?.role === "teacher";
 if (!db.progress) reset();
 
 const flat = () => data.modules.flatMap((m) => m.lessons.map((l) => ({ ...l, moduleId: m.id, moduleTitle: m.title })));
@@ -51,7 +55,7 @@ function stateMap() {
     const last = latest(`L:${l.id}`);
     out.set(l.id, {
       completed: !!p.completed,
-      unlocked: prevDone,
+      unlocked: prevDone || isTeacher(),
       quizBest: p.quizBest ?? null,
       quizTries: p.quizTries || 0,
       hwStatus: l.homework ? last?.status || "none" : null,
@@ -94,20 +98,31 @@ function scheduleReview(id) {
 const routes = [
   ["GET", /^\/api\/meta$/, () => ({ ...data.meta, registrationOpen: true })],
   ["GET", /^\/api\/reference$/, () => data.reference],
-  ["GET", /^\/api\/me$/, () => (db.user ? { user: { ...db.user, group: null, mustChange: false }, unread: db.notes.filter((n) => !n.isRead).length, pending: 0, school: data.meta.school } : { user: null, school: data.meta.school })],
+  ["GET", /^\/api\/me$/, () => {
+    if (!db.user) return { user: null, school: data.meta.school };
+    const notes = isTeacher() ? db.world.notes : db.notes;
+    const pending = isTeacher() ? db.world.subs.filter((s) => s.status === "submitted").length : 0;
+    return { user: { ...db.user, group: null, mustChange: false }, unread: notes.filter((n) => !n.isRead).length, pending, school: data.meta.school };
+  }],
+  ["POST", /^\/api\/auth\/demo-teacher$/, () => ((db.user = { ...TEACHER, createdAt: Date.now() - 40 * DAY }), save(), { user: db.user })],
   ["POST", /^\/api\/auth\/(register|login)$/, (m, body) => {
     if (body.teacherCode) fail("В демо-версии доступен только кабинет ученика", 403);
     const email = String(body.email || "").trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail("Введите e-mail — подойдёт любой, например demo@mail.ru");
     if (String(body.password || "").length < 8) fail("Пароль — не короче 8 символов (подойдёт любой)");
-    if (db.user && db.user.email !== email.toLowerCase()) reset();
-    db.user = { id: 1, email: email.toLowerCase(), name: String(body.name || "").trim() || db.user?.name || "Гость", role: "student", groupId: null, createdAt: db.user?.createdAt || Date.now() };
+    if (db.student && db.student.email !== email.toLowerCase()) reset();
+    db.student = db.user = { id: 1, email: email.toLowerCase(), name: String(body.name || "").trim() || db.student?.name || "Гость", role: "student", groupId: null, createdAt: db.student?.createdAt || Date.now() };
     if (!db.notes.length) notify("Добро пожаловать! Это демо-версия: прогресс хранится только в вашем браузере.", "#/dashboard");
     save();
     return { user: db.user };
   }],
   ["POST", /^\/api\/auth\/logout$/, () => ((db.user = null), save(), { ok: true })],
-  ["PATCH", /^\/api\/me$/, (m, body) => ((db.user.name = String(body.name || "").trim() || db.user.name), save(), { ok: true })],
+  ["PATCH", /^\/api\/me$/, (m, body) => {
+    if (isTeacher()) fail("В демо-версии профиль учителя не меняется");
+    db.user.name = db.student.name = String(body.name || "").trim() || db.user.name;
+    save();
+    return { ok: true };
+  }],
   ["POST", /^\/api\/me\/password$/, () => ({ ok: true })],
   ["POST", /^\/api\/me\/group$/, () => fail("В демо-версии групп нет")],
 
@@ -144,6 +159,7 @@ const routes = [
     const right = result.filter((r) => r.correct).length;
     const score = Math.round((right / l.quiz.length) * 100);
     const passed = score >= data.meta.passScore;
+    if (isTeacher()) return { result, right, total: l.quiz.length, score, passed, passScore: data.meta.passScore };
     const p = (db.progress[l.id] ||= {});
     p.quizTries = (p.quizTries || 0) + 1;
     p.quizBest = Math.max(p.quizBest || 0, score);
@@ -231,10 +247,17 @@ const routes = [
   }],
 ];
 
+let teacher = null;
 export async function demoApi(method, path, body = {}) {
-  if (!data) data = await (await fetch(new URL("../demo-data.json", import.meta.url))).json();
+  if (!data) {
+    data = await (await fetch(new URL("../demo-data.json", import.meta.url))).json();
+    if (!db.world) (db.world = createWorld(flat())), save();
+    files.set(AUDIO_ID, demoAudioUrl());
+    teacher = teacherRoutes({ world: () => db.world, flat, modules: () => data.modules, save, fail });
+  }
   const url = new URL(path, location.href);
-  for (const [m, re, fn] of routes) {
+  if (url.pathname.startsWith("/api/teacher/") && !isTeacher()) fail("Доступно только учителю", 403);
+  for (const [m, re, fn] of isTeacher() ? [...teacher, ...routes] : routes) {
     const match = url.pathname.match(re);
     if (match && m === method) {
       if (!/^\/api\/(meta|reference|me|auth\/)/.test(url.pathname) && !db.user) fail("Войдите в аккаунт", 401);

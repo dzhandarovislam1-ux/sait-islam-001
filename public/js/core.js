@@ -7,6 +7,9 @@ export const fileUrl = (id) => (DEMO ? demoFileUrlSync(id) : `/api/files/${id}`)
 let demoFileUrlSync = () => "";
 demo?.then((m) => (demoFileUrlSync = m.demoFileUrl));
 
+// Шрифты подключаем без блокировки: если Google Fonts недоступен, сайт всё равно откроется
+document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,600&display=swap" }));
+
 export const state = { user: null, unread: 0, school: "Школа таджвида", ref: null };
 
 // h("div.card", { onclick }, "текст", узел, [узлы]) — короткая запись для DOM
