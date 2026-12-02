@@ -4,11 +4,14 @@
   "private": true,
   "description": "Онлайн-школа таджвида: уроки, махраджи, домашние задания, панель учителя",
   "main": "server.js",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "node --test",
-    "seed": "node scripts/seed-demo.js"
+    "seed": "node scripts/seed-demo.js",
+    "build:pages": "node scripts/build-pages.js"
   }
 }

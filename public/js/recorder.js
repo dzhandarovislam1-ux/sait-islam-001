@@ -1,5 +1,5 @@
 // Запись голоса в браузере и прикрепление файлов к ответу.
-import { h, upload, toast, fail } from "./core.js";
+import { h, upload, toast, fail, fileUrl } from "./core.js";
 
 const MAX_SECONDS = 10 * 60;
 const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
@@ -15,7 +15,7 @@ function pickMime() {
 // Проигрыватель файла, загруженного на сервер
 export function filePlayer(fileId, mime) {
   if (!fileId) return null;
-  const src = `/api/files/${fileId}`;
+  const src = fileUrl(fileId);
   if (mime?.startsWith("image/")) return h("a", { href: src, target: "_blank", rel: "noopener" }, h("img.attach-img", { src, alt: "Прикреплённое фото", loading: "lazy" }));
   return h("audio", { controls: true, preload: "metadata", src });
 }

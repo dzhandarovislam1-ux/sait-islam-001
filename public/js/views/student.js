@@ -1,5 +1,5 @@
 // Кабинет ученика: главная, уроки, тесты, домашние задания, профиль.
-import { h, get, post, patch, state, fmt, fmtLines, toast, fail, form, ring, count, date, dateTime, dayTime, statusBadge, refreshMe, isStaff, dateFull } from "../core.js";
+import { DEMO, h, get, post, patch, state, fmt, fmtLines, toast, fail, form, ring, count, date, dateTime, dayTime, statusBadge, refreshMe, isStaff, dateFull } from "../core.js";
 import { renderBlocks } from "../blocks.js";
 import { createRecorder, filePlayer } from "../recorder.js";
 
@@ -45,7 +45,7 @@ export async function dashboard() {
             h("a.card.flat", { href, style: "text-decoration:none;color:inherit" }, h("b", title), h("div.muted.small", text))))),
 
       h("div.stack",
-        !u.group && h("div.card.soft", h("h3", "Вы пока без группы"), h("p.muted.small", "Если учитель дал вам код группы, введите его — так он увидит ваши работы."), joinGroupForm()),
+        !u.group && !DEMO && h("div.card.soft", h("h3", "Вы пока без группы"), h("p.muted.small", "Если учитель дал вам код группы, введите его — так он увидит ваши работы."), joinGroupForm()),
         h("div.card",
           h("h3", "Ближайшие занятия"),
           feed.events.length
@@ -343,7 +343,7 @@ export async function profile() {
         ],
         { submit: "Сменить пароль", onSubmit: async (v, node) => { await post("/api/me/password", v); await refreshMe(); node.reset(); toast("Пароль изменён"); if (u.mustChange) location.hash = isStaff() ? "#/teacher" : "#/dashboard"; } },
       )),
-    !isStaff() && h("div.card", h("h2", "Группа"),
+    !isStaff() && !DEMO && h("div.card", h("h2", "Группа"),
       h("p.muted", u.group ? `Вы в группе «${u.group.name}»${u.group.teacher ? `, учитель — ${u.group.teacher}` : ""}. Чтобы перейти в другую, введите её код.` : "Вы пока не состоите в группе."),
       joinGroupForm()),
   );

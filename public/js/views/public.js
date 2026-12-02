@@ -1,5 +1,6 @@
 // Открытые страницы: главная, вход, регистрация.
-import { h, get, post, form, state, icon, count, brand, themeButton, refreshMe, fmt } from "../core.js";
+import { h, get, post, form, state, icon, count, brand, themeButton, refreshMe, fmt, DEMO } from "../core.js";
+const demoNote = () => DEMO && h("div.b-tip", h("b.t", "Демо-версия"), "Введите любое имя, любой e-mail и пароль от 8 символов. Прогресс сохранится только в этом браузере.");
 import { createMouth } from "../mouth.js";
 import { girihStar, rosette, lattice, arches, starFrame, seal, phoneScreens } from "../art.js";
 
@@ -159,6 +160,7 @@ async function enter(url, values) {
 export async function login() {
   return h("div", head(),
     h("main.auth",
+      demoNote(),
       h("div.card",
         h("h1", "Вход"),
         form(
@@ -177,6 +179,7 @@ export async function register(params, query) {
   const asTeacher = query.get("teacher") !== null;
   return h("div", head(),
     h("main.auth",
+      demoNote(),
       h("div.card",
         h("h1", asTeacher ? "Регистрация учителя" : "Регистрация"),
         !meta.registrationOpen && !asTeacher

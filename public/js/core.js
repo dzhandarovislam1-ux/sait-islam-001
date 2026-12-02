@@ -1,5 +1,12 @@
 // Общие функции интерфейса: создание элементов, запросы к серверу, окна, форматирование.
 
+// Демо-режим (GitHub Pages): страница помечена атрибутом data-demo, сервера нет
+export const DEMO = document.documentElement.hasAttribute("data-demo");
+const demo = DEMO ? import("./demo.js") : null;
+export const fileUrl = (id) => (DEMO ? demoFileUrlSync(id) : `/api/files/${id}`);
+let demoFileUrlSync = () => "";
+demo?.then((m) => (demoFileUrlSync = m.demoFileUrl));
+
 export const state = { user: null, unread: 0, school: "Школа таджвида", ref: null };
 
 // h("div.card", { onclick }, "текст", узел, [узлы]) — короткая запись для DOM
@@ -78,6 +85,17 @@ export class ApiError extends Error {
 }
 
 export async function api(method, url, body) {
+  if (DEMO) {
+    try {
+      return await (await demo).demoApi(method, url, body);
+    } catch (err) {
+      if (err.status === 401 && state.user) {
+        state.user = null;
+        location.hash = "#/login";
+      }
+      throw new ApiError(err.message || "Ошибка", err.status || 400);
+    }
+  }
   const options = { method, headers: { "X-Requested-With": "tajwid" }, credentials: "same-origin" };
   if (body !== undefined) {
     options.headers["Content-Type"] = "application/json";
@@ -105,6 +123,7 @@ export const patch = (url, body = {}) => api("PATCH", url, body);
 export const del = (url) => api("DELETE", url);
 
 export async function upload(blob) {
+  if (DEMO) return (await demo).demoUpload(blob);
   let res;
   try {
     res = await fetch("/api/upload", {
