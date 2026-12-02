@@ -1,7 +1,7 @@
 // Демо-режим для GitHub Pages: сервера нет, поэтому «API» работает прямо в браузере.
 // Курс берётся из demo-data.json, прогресс ученика хранится в localStorage.
 
-import { TEACHER, AUDIO_ID, demoAudioUrl, createWorld, teacherRoutes } from "./demo-teacher.js";
+import { TEACHER, ADMIN, AUDIO_ID, demoAudioUrl, createWorld, upgradeWorld, teacherRoutes, adminRoutes } from "./demo-teacher.js";
 
 const KEY = "tajwid-demo-v1";
 const DAY = 864e5;
@@ -36,7 +36,9 @@ const reset = () => {
   db = { user: null, student: null, progress: {}, subs: [], notes: [], seq: 1, world: db.world };
   save();
 };
-const isTeacher = () => db.user?.role === "teacher";
+const isTeacher = () => db.user?.role === "teacher" || db.user?.role === "admin";
+const isAdmin = () => db.user?.role === "admin";
+const S = () => db.world.settings;
 if (!db.progress) reset();
 
 const flat = () => data.modules.flatMap((m) => m.lessons.map((l) => ({ ...l, moduleId: m.id, moduleTitle: m.title })));
@@ -55,7 +57,7 @@ function stateMap() {
     const last = latest(`L:${l.id}`);
     out.set(l.id, {
       completed: !!p.completed,
-      unlocked: prevDone || isTeacher(),
+      unlocked: prevDone || isTeacher() || !S().sequential,
       quizBest: p.quizBest ?? null,
       quizTries: p.quizTries || 0,
       hwStatus: l.homework ? last?.status || "none" : null,
@@ -96,17 +98,19 @@ function scheduleReview(id) {
 }
 
 const routes = [
-  ["GET", /^\/api\/meta$/, () => ({ ...data.meta, registrationOpen: true })],
+  ["GET", /^\/api\/meta$/, () => ({ ...data.meta, school: S().schoolName, contacts: S().contacts, registrationOpen: S().registrationOpen })],
   ["GET", /^\/api\/reference$/, () => data.reference],
   ["GET", /^\/api\/me$/, () => {
-    if (!db.user) return { user: null, school: data.meta.school };
+    if (!db.user) return { user: null, school: S().schoolName };
     const notes = isTeacher() ? db.world.notes : db.notes;
     const pending = isTeacher() ? db.world.subs.filter((s) => s.status === "submitted").length : 0;
-    return { user: { ...db.user, group: null, mustChange: false }, unread: notes.filter((n) => !n.isRead).length, pending, school: data.meta.school };
+    return { user: { ...db.user, group: null, mustChange: false }, unread: notes.filter((n) => !n.isRead).length, pending, school: S().schoolName };
   }],
   ["POST", /^\/api\/auth\/demo-teacher$/, () => ((db.user = { ...TEACHER, createdAt: Date.now() - 40 * DAY }), save(), { user: db.user })],
+  ["POST", /^\/api\/auth\/demo-admin$/, () => ((db.user = { ...ADMIN, createdAt: Date.now() - 60 * DAY }), save(), { user: db.user })],
   ["POST", /^\/api\/auth\/(register|login)$/, (m, body) => {
-    if (body.teacherCode) fail("В демо-версии доступен только кабинет ученика", 403);
+    if (body.teacherCode) fail("В демо-версии учитель входит кнопкой «Войти как учитель (демо)»", 403);
+    if (m[1] === "register" && !S().registrationOpen) fail("Регистрация закрыта администратором. В демо её можно открыть: «Войти как администратор» → «Настройки школы».", 403);
     const email = String(body.email || "").trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail("Введите e-mail — подойдёт любой, например demo@mail.ru");
     if (String(body.password || "").length < 8) fail("Пароль — не короче 8 символов (подойдёт любой)");
@@ -118,7 +122,7 @@ const routes = [
   }],
   ["POST", /^\/api\/auth\/logout$/, () => ((db.user = null), save(), { ok: true })],
   ["PATCH", /^\/api\/me$/, (m, body) => {
-    if (isTeacher()) fail("В демо-версии профиль учителя не меняется");
+    if (isTeacher()) fail("В демо-версии профиль учителя и администратора не меняется");
     db.user.name = db.student.name = String(body.name || "").trim() || db.user.name;
     save();
     return { ok: true };
@@ -149,7 +153,7 @@ const routes = [
       id: l.id, title: l.title, module: l.moduleTitle, index: i + 1, total: list.length, minutes: l.minutes, summary: l.summary, blocks: l.blocks,
       teacherNote: "", audioFileId: null, quiz: l.quiz.map((q) => ({ q: q.q, options: q.options })),
       homework: l.homework && { key: `L:${l.id}`, text: l.homework.text, needAudio: l.homework.needAudio !== false },
-      state: st.get(l.id), passScore: data.meta.passScore, prev: nav(list[i - 1]), next: nav(list[i + 1]),
+      state: st.get(l.id), passScore: S().passScore, prev: nav(list[i - 1]), next: nav(list[i + 1]),
     };
   }],
   ["POST", /^\/api\/lessons\/([\w-]+)\/quiz$/, (m, body) => {
@@ -158,14 +162,14 @@ const routes = [
     const result = l.quiz.map((q, i) => ({ correct: body.answers?.[i] === q.answer, given: body.answers?.[i] ?? -1, answer: q.answer, explain: q.explain || "" }));
     const right = result.filter((r) => r.correct).length;
     const score = Math.round((right / l.quiz.length) * 100);
-    const passed = score >= data.meta.passScore;
-    if (isTeacher()) return { result, right, total: l.quiz.length, score, passed, passScore: data.meta.passScore };
+    const passed = score >= S().passScore;
+    if (isTeacher()) return { result, right, total: l.quiz.length, score, passed, passScore: S().passScore };
     const p = (db.progress[l.id] ||= {});
     p.quizTries = (p.quizTries || 0) + 1;
     p.quizBest = Math.max(p.quizBest || 0, score);
     if (passed && !p.completed) Object.assign(p, { completed: true, completedAt: Date.now() });
     save();
-    return { result, right, total: l.quiz.length, score, passed, passScore: data.meta.passScore };
+    return { result, right, total: l.quiz.length, score, passed, passScore: S().passScore };
   }],
   ["POST", /^\/api\/lessons\/([\w-]+)\/complete$/, (m) => {
     db.progress[m[1]] = { ...(db.progress[m[1]] || {}), completed: true, completedAt: Date.now() };
@@ -243,7 +247,7 @@ const routes = [
     const left = list.filter((l) => !st.get(l.id).completed).length;
     if (left) return { ready: false, left };
     const scores = Object.values(db.progress).map((p) => p.quizBest).filter((v) => v != null);
-    return { ready: true, name: db.user.name, school: data.meta.school, date: Math.max(...Object.values(db.progress).map((p) => p.completedAt || 0)), lessons: list.length, score: Math.round(scores.reduce((a, b) => a + b, 0) / (scores.length || 1)) };
+    return { ready: true, name: db.user.name, school: S().schoolName, date: Math.max(...Object.values(db.progress).map((p) => p.completedAt || 0)), lessons: list.length, score: Math.round(scores.reduce((a, b) => a + b, 0) / (scores.length || 1)) };
   }],
 ];
 
@@ -251,12 +255,16 @@ let teacher = null;
 export async function demoApi(method, path, body = {}) {
   if (!data) {
     data = await (await fetch(new URL("../demo-data.json", import.meta.url))).json();
-    if (!db.world) (db.world = createWorld(flat())), save();
+    if (!db.world) db.world = createWorld(flat());
+    upgradeWorld(db.world);
+    save();
     files.set(AUDIO_ID, demoAudioUrl());
-    teacher = teacherRoutes({ world: () => db.world, flat, modules: () => data.modules, save, fail });
+    const ctx = { world: () => db.world, flat, modules: () => data.modules, save, fail };
+    teacher = [...adminRoutes(ctx), ...teacherRoutes(ctx)];
   }
   const url = new URL(path, location.href);
   if (url.pathname.startsWith("/api/teacher/") && !isTeacher()) fail("Доступно только учителю", 403);
+  if (url.pathname.startsWith("/api/admin/") && !isAdmin()) fail("Доступно только администратору", 403);
   for (const [m, re, fn] of isTeacher() ? [...teacher, ...routes] : routes) {
     const match = url.pathname.match(re);
     if (match && m === method) {

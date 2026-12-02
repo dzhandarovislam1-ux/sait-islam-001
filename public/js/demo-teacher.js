@@ -254,8 +254,8 @@ export function teacherRoutes(ctx) {
     ["POST", /^\/api\/teacher\/students\/(\d+)\/reset-password$/, () => ({ password: "demo-" + code().toLowerCase() })],
 
     ["GET", /^\/api\/teacher\/groups$/, () => ({
-      groups: W().groups.map((g) => ({ ...g, teacher: TEACHER.name, students: W().students.filter((s) => s.groupId === g.id).length })),
-      teachers: [{ id: TEACHER.id, name: TEACHER.name }],
+      groups: W().groups.map((g) => ({ ...g, teacher: (W().staff || []).find((t) => t.id === g.teacherId)?.name || TEACHER.name, students: W().students.filter((s) => s.groupId === g.id).length })),
+      teachers: (W().staff || [TEACHER]).filter((t) => !t.blocked).map((t) => ({ id: t.id, name: t.name })),
     })],
     ["POST", /^\/api\/teacher\/groups$/, (m, body) => {
       const g = { id: W().seq++, name: str(body.name, "Название", 1), code: code(), teacherId: TEACHER.id, createdAt: Date.now() };
@@ -265,6 +265,7 @@ export function teacherRoutes(ctx) {
     ["PATCH", /^\/api\/teacher\/groups\/(\d+)$/, (m, body) => {
       const g = group(Number(m[1])) || fail("Группа не найдена", 404);
       if ("name" in body) g.name = str(body.name, "Название", 1);
+      if ("teacherId" in body) g.teacherId = gid(body.teacherId);
       if (body.newCode) g.code = code();
       return done();
     }],
@@ -342,3 +343,78 @@ export function teacherRoutes(ctx) {
   ];
 }
 
+
+// ---------- Администратор ----------
+export const ADMIN = { id: 101, email: "admin@demo", name: "Администратор", role: "admin", groupId: null };
+
+export const defaultSettings = () => ({
+  schoolName: "Школа таджвида «Тартиль»",
+  registrationOpen: true,
+  sequential: true,
+  passScore: 70,
+  teacherCode: "",
+  contacts: "",
+});
+
+export const defaultStaff = () => [
+  { id: ADMIN.id, name: ADMIN.name, email: ADMIN.email, role: "admin", blocked: false, lastSeen: Date.now() },
+  { id: TEACHER.id, name: TEACHER.name, email: TEACHER.email, role: "teacher", blocked: false, lastSeen: Date.now() - 3600_000 },
+  { id: 102, name: "Халид Курбанов", email: "khalid@demo.local", role: "teacher", blocked: false, lastSeen: Date.now() - 3 * DAY },
+];
+
+// Для сохранённых раньше демо-данных, где ещё не было настроек
+export function upgradeWorld(w) {
+  w.settings ||= defaultSettings();
+  w.staff ||= defaultStaff();
+  return w;
+}
+
+export function adminRoutes(ctx) {
+  const { fail } = ctx;
+  const W = () => ctx.world();
+  const done = (out = { ok: true }) => (ctx.save(), out);
+  return [
+    ["GET", /^\/api\/admin\/settings$/, () => ({ settings: W().settings })],
+    ["PATCH", /^\/api\/admin\/settings$/, (m, body) => {
+      const s = W().settings;
+      if ("schoolName" in body) {
+        const name = String(body.schoolName || "").trim();
+        if (!name) fail("Заполните поле «Название школы»");
+        s.schoolName = name.slice(0, 100);
+      }
+      if ("contacts" in body) s.contacts = String(body.contacts || "").trim().slice(0, 500);
+      if ("teacherCode" in body) s.teacherCode = String(body.teacherCode || "").trim().slice(0, 50);
+      if ("registrationOpen" in body) s.registrationOpen = !!body.registrationOpen;
+      if ("sequential" in body) s.sequential = !!body.sequential;
+      if ("passScore" in body) {
+        const n = Number(body.passScore);
+        if (!Number.isInteger(n) || n < 0 || n > 100) fail("Проходной балл — от 0 до 100");
+        s.passScore = n;
+      }
+      return done({ settings: s });
+    }],
+    ["GET", /^\/api\/admin\/staff$/, () => ({
+      staff: W().staff.map((t) => ({ ...t, groups: W().groups.filter((g) => g.teacherId === t.id).length })),
+    })],
+    ["POST", /^\/api\/admin\/staff$/, (m, body) => {
+      const name = String(body.name || "").trim();
+      const email = String(body.email || "").trim().toLowerCase();
+      if (name.length < 2) fail("Имя — минимум 2 символа");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail("Некорректный e-mail");
+      if (W().staff.some((t) => t.email === email)) fail("Этот e-mail уже зарегистрирован", 409);
+      const id = W().seq++;
+      W().staff.push({ id, name, email, role: "teacher", blocked: false, lastSeen: 0 });
+      return done({ id, password: "demo-" + Math.random().toString(36).slice(2, 10) });
+    }],
+    ["PATCH", /^\/api\/admin\/staff\/(\d+)$/, (m, body) => {
+      const t = W().staff.find((x) => x.id === Number(m[1])) || fail("Пользователь не найден", 404);
+      if (t.id === ADMIN.id) fail("Нельзя менять собственную роль и доступ");
+      if ("blocked" in body) t.blocked = !!body.blocked;
+      if ("role" in body) {
+        if (body.role === "student") W().staff = W().staff.filter((x) => x.id !== t.id);
+        else if (["teacher", "admin"].includes(body.role)) t.role = body.role;
+      }
+      return done();
+    }],
+  ];
+}

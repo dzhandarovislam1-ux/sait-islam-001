@@ -295,8 +295,8 @@ export async function settings() {
         )),
       h("div.card",
         h("div.card-head", h("h2", "Учителя"), h("span.spacer"), h("button.btn.sm.primary", { type: "button", onclick: addTeacher }, "Добавить")),
-        h("div.list", staff.map((t) => h("div.item",
-          h("div.item-main", h("b", t.name), h("span", `${t.email} · ${ago(t.lastSeen)}`)),
+        h("div.list", staff.map((t) => h("div.item", { style: "flex-wrap:wrap" },
+          h("div.item-main", { style: "flex-basis:100%" }, h("b", t.name), h("span", `${t.email} · ${ago(t.lastSeen)}`)),
           h("span.badge", { class: t.role === "admin" ? "gold" : t.blocked ? "danger" : "" }, t.blocked ? "Заблокирован" : roles[t.role]),
           t.id !== state.user.id && h("select", { "aria-label": `Действие для ${t.name}`, style: "width:auto;min-height:34px;padding:2px 8px",
             onchange: async (e) => {

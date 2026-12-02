@@ -1,18 +1,21 @@
 // Открытые страницы: главная, вход, регистрация.
 import { h, get, post, form, state, icon, count, brand, themeButton, refreshMe, fmt, DEMO } from "../core.js";
-// Демо: вход учителя одной кнопкой
-async function enterTeacherDemo() {
-  await post("/api/auth/demo-teacher");
+import { createMouth } from "../mouth.js";
+import { girihStar, rosette, lattice, arches, starFrame, seal, phoneScreens } from "../art.js";
+
+// Демо: вход учителя или администратора одной кнопкой
+async function enterDemo(role) {
+  await post(`/api/auth/demo-${role}`);
   await refreshMe();
-  location.hash = "#/teacher";
+  location.hash = role === "admin" ? "#/teacher/settings" : "#/teacher";
 }
-const teacherDemoButton = (cls = "btn") => DEMO && h(`button.${cls}`, { type: "button", onclick: () => enterTeacherDemo() }, "Войти как учитель (демо)");
+const teacherDemoButton = (cls = "btn", label = "Войти как учитель (демо)") => DEMO && h(`button.${cls}`, { type: "button", onclick: () => enterDemo("teacher") }, label);
+const adminDemoButton = (cls = "btn", label = "Войти как администратор (демо)") => DEMO && h(`button.${cls}`, { type: "button", onclick: () => enterDemo("admin") }, label);
 const demoNote = () => DEMO && h("div.b-tip",
   h("b.t", "Демо-версия"),
   h("div", "Ученик: введите любое имя, любой e-mail и пароль от 8 символов. Прогресс сохранится только в этом браузере."),
-  h("div", { style: "margin-top:10px" }, "Учитель: условная школа с учениками, работами и журналом — ", teacherDemoButton("btn.sm.primary")));
-import { createMouth } from "../mouth.js";
-import { girihStar, rosette, lattice, arches, starFrame, seal, phoneScreens } from "../art.js";
+  h("div", { style: "margin-top:10px" }, "Учитель и администратор входят без пароля:"),
+  h("div.row", { style: "margin-top:8px" }, teacherDemoButton("btn.sm.primary"), adminDemoButton("btn.sm")));
 
 const scrollToId = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -91,7 +94,8 @@ export async function landing() {
       h("p.l-sub", "Пошаговый курс по риваяту Хафса от Асыма: от махраджей букв до разбора суры «Аль-Фатиха». Ваше чтение слушает и исправляет живой учитель."),
       h("div.row",
         h("a.l-cta", { href: "#/register" }, "Начать обучение", h("span", { "aria-hidden": "true" }, " →")),
-        DEMO ? teacherDemoButton("l-ghost") : h("button.l-ghost", { type: "button", onclick: () => scrollToId("live") }, "Посмотреть, как это работает")),
+        h("button.l-ghost", { type: "button", onclick: () => scrollToId("live") }, "Посмотреть, как это работает")),
+      DEMO && h("div.l-demo", h("span", "Демо-вход без пароля:"), teacherDemoButton("l-ghost", "как учитель"), adminDemoButton("l-ghost", "как администратор")),
       h("div.l-ayah", h("span.ar", { lang: "ar", dir: "rtl" }, "وَرَتِّلِ ٱلْقُرْءَانَ تَرْتِيلًا"), h("small", "«И читай Коран размеренным чтением» · 73:4"))),
     stage);
 
